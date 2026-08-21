@@ -63,3 +63,29 @@ def test_openapi_contains_health_endpoints() -> None:
     document = client.get("/openapi.json").json()
     assert "/health" in document["paths"]
     assert "/health/database" in document["paths"]
+
+
+@pytest.mark.parametrize("status_code", [400, 403, 404])
+def test_demo_http_error_endpoints(status_code: int) -> None:
+    response = client.get(f"/demo/errors/{status_code}")
+    assert response.status_code == status_code
+    assert response.json()["error"]["code"] == f"HTTP_{status_code}"
+
+
+def test_demo_validation_endpoint_returns_422() -> None:
+    response = client.get("/demo/validation?value=0")
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_demo_internal_error_uses_safe_format() -> None:
+    safe_client = TestClient(app, raise_server_exceptions=False)
+    response = safe_client.get("/demo/errors/500")
+    assert response.status_code == 500
+    assert response.json() == {
+        "success": False,
+        "error": {
+            "code": "INTERNAL_SERVER_ERROR",
+            "message": "Đã xảy ra lỗi hệ thống",
+        },
+    }

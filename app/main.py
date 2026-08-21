@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
+from app.routers.demo import router as demo_router
 from app.routers.health import router as health_router
 
 
@@ -14,8 +15,9 @@ def create_app() -> FastAPI:
     )
     register_exception_handlers(app)
     app.include_router(health_router)
+    if settings.app_env == "development":
+        app.include_router(demo_router)
     return app
 
 
 app = create_app()
-
