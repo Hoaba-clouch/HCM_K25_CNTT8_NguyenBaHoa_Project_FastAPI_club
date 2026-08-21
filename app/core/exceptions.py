@@ -20,11 +20,31 @@ def error_response(status_code: int, code: str, message: str, details: Any = Non
     return JSONResponse(status_code=status_code, content=content)
 
 
+def extract_http_error(exc: HTTPException, default_message: str) -> tuple[str, Any]:
+    if isinstance(exc.detail, str):
+        return exc.detail, None
+    return default_message, exc.detail
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(400)
+    async def bad_request_handler(_: Request, exc: HTTPException) -> JSONResponse:
+        message, details = extract_http_error(exc, "Yêu cầu không hợp lệ")
+        return error_response(400, "HTTP_400", message, details)
+
+    @app.exception_handler(403)
+    async def forbidden_handler(_: Request, exc: HTTPException) -> JSONResponse:
+        message, details = extract_http_error(exc, "Bạn không có quyền truy cập")
+        return error_response(403, "HTTP_403", message, details)
+
+    @app.exception_handler(404)
+    async def not_found_handler(_: Request, exc: HTTPException) -> JSONResponse:
+        message, details = extract_http_error(exc, "Không tìm thấy tài nguyên")
+        return error_response(404, "HTTP_404", message, details)
+
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
-        message = exc.detail if isinstance(exc.detail, str) else "Yêu cầu không thể xử lý"
-        details = None if isinstance(exc.detail, str) else exc.detail
+        message, details = extract_http_error(exc, "Yêu cầu không thể xử lý")
         return error_response(exc.status_code, f"HTTP_{exc.status_code}", message, details)
 
     @app.exception_handler(RequestValidationError)
