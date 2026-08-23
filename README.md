@@ -44,6 +44,24 @@ uvicorn app.main:app --reload
 - Health check: <http://127.0.0.1:8000/health>
 - Database health check: <http://127.0.0.1:8000/health/database>
 
+## Authentication API
+
+- `POST /auth/register`: đăng ký bằng JSON `email`, `full_name`, `password`.
+- `POST /auth/login`: OAuth2 form; nhập email vào trường `username` và mật khẩu vào `password`.
+- `POST /auth/refresh`: đổi refresh token lấy cặp token mới.
+- `GET /users/me`: xem hồ sơ bằng access token.
+- `GET /users`: chỉ ADMIN; hỗ trợ `search`, `is_active`, `offset`, `limit`.
+
+Tài khoản seed dùng để demo (chỉ dùng trong môi trường phát triển):
+
+```text
+admin@club.example.com  / ChangeMe123!  (ADMIN)
+member@club.example.com / ChangeMe123!  (USER)
+```
+
+Trong Swagger, gọi `/auth/login`, sao chép `access_token`, sau đó bấm nút
+**Authorize** và nhập token để gọi các endpoint được bảo vệ.
+
 ## Kiểm thử
 
 ```powershell
@@ -66,3 +84,5 @@ alembic/           # database migrations
 scripts/           # script seed dữ liệu demo
 tests/             # automated tests
 ```
+
+Kịch bản trình bày chi tiết cho Tiết 2 nằm trong `docs/TIET_2_DEMO.md`.

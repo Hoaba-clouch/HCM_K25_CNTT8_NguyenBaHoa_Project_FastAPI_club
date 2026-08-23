@@ -1,8 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
-import bcrypt
 from sqlalchemy import select
 
+from app.core.security import hash_password
 from app.db.database import SessionLocal
 from app.models import (
     ActivityPriority,
@@ -16,12 +16,18 @@ from app.models import (
 )
 
 
-def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-
-def get_or_create_user(db, email: str, full_name: str, role: UserRole) -> User:
+def get_or_create_user(
+    db,
+    email: str,
+    full_name: str,
+    role: UserRole,
+    legacy_email: str | None = None,
+) -> User:
     user = db.scalar(select(User).where(User.email == email))
+    if user is None and legacy_email is not None:
+        user = db.scalar(select(User).where(User.email == legacy_email))
+        if user is not None:
+            user.email = email
     if user is None:
         user = User(
             email=email,
@@ -36,8 +42,20 @@ def get_or_create_user(db, email: str, full_name: str, role: UserRole) -> User:
 
 def seed() -> None:
     with SessionLocal() as db:
-        admin = get_or_create_user(db, "admin@club.local", "Quản trị viên", UserRole.ADMIN)
-        member = get_or_create_user(db, "member@club.local", "Thành viên mẫu", UserRole.USER)
+        admin = get_or_create_user(
+            db,
+            "admin@club.example.com",
+            "Quản trị viên",
+            UserRole.ADMIN,
+            legacy_email="admin@club.local",
+        )
+        member = get_or_create_user(
+            db,
+            "member@club.example.com",
+            "Thành viên mẫu",
+            UserRole.USER,
+            legacy_email="member@club.local",
+        )
 
         club = db.scalar(select(Club).where(Club.name == "Câu lạc bộ Công nghệ"))
         if club is None:
@@ -79,4 +97,3 @@ def seed() -> None:
 
 if __name__ == "__main__":
     seed()
-

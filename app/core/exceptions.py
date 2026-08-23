@@ -10,14 +10,20 @@ from starlette.exceptions import HTTPException
 logger = logging.getLogger(__name__)
 
 
-def error_response(status_code: int, code: str, message: str, details: Any = None) -> JSONResponse:
+def error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    details: Any = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
     content: dict[str, Any] = {
         "success": False,
         "error": {"code": code, "message": message},
     }
     if details is not None:
         content["error"]["details"] = details
-    return JSONResponse(status_code=status_code, content=content)
+    return JSONResponse(status_code=status_code, content=content, headers=headers)
 
 
 def extract_http_error(exc: HTTPException, default_message: str) -> tuple[str, Any]:
@@ -45,7 +51,13 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
         message, details = extract_http_error(exc, "Yêu cầu không thể xử lý")
-        return error_response(exc.status_code, f"HTTP_{exc.status_code}", message, details)
+        return error_response(
+            exc.status_code,
+            f"HTTP_{exc.status_code}",
+            message,
+            details,
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
