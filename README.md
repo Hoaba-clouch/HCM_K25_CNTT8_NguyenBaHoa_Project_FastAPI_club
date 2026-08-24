@@ -89,3 +89,4 @@ tests/             # automated tests
 ```
 
 Kịch bản trình bày chi tiết cho Tiết 2 nằm trong `docs/TIET_2_DEMO.md`.
+Kịch bản trình bày chi tiết cho Tiết 3 nằm trong `docs/TIET_3_DEMO.md`.

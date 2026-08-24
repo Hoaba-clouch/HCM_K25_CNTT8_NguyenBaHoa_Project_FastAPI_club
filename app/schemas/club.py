@@ -44,6 +44,7 @@ class ClubResponse(ClubBase):
     owner_id: int
     created_at: datetime
     updated_at: datetime
+    is_deleted: bool
 
 
 class ClubMemberBase(BaseModel):
@@ -51,8 +52,8 @@ class ClubMemberBase(BaseModel):
     role: ClubMemberRole = ClubMemberRole.MEMBER
 
 
-class ClubMemberCreate(ClubMemberBase):
-    pass
+class ClubMemberCreate(BaseModel):
+    user_id: int = Field(gt=0)
 
 
 class ClubMemberUpdate(BaseModel):

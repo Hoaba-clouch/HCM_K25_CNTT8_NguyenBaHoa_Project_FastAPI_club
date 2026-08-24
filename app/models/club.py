@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, DateTime, Enum as SqlEnum, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
@@ -23,6 +23,8 @@ class Club(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     owner: Mapped["User"] = relationship(back_populates="owned_clubs")
     members: Mapped[list["ClubMember"]] = relationship(
@@ -31,6 +33,7 @@ class Club(Base):
     activities: Mapped[list["ClubActivity"]] = relationship(
         back_populates="club", cascade="all, delete-orphan", passive_deletes=True
     )
+    logs: Mapped[list["ActivityLog"]] = relationship(back_populates="club")
 
 
 class ClubMember(Base):
@@ -52,3 +55,15 @@ class ClubMember(Base):
     club: Mapped[Club] = relationship(back_populates="members")
     user: Mapped["User"] = relationship(back_populates="club_memberships")
 
+
+class ActivityLog(Base):
+    __tablename__ = "activity_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id", ondelete="RESTRICT"), nullable=False)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    action: Mapped[str] = mapped_column(String(50), nullable=False)
+    details: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+    club: Mapped[Club] = relationship(back_populates="logs")

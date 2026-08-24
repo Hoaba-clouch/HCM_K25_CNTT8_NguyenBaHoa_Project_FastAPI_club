@@ -1,7 +1,7 @@
 from sqlalchemy.orm import configure_mappers
 
 from app.db.database import Base
-from app.models import Club, ClubActivity, ClubMember, User
+from app.models import ActivityLog, Club, ClubActivity, ClubMember, User
 
 
 def test_all_required_tables_are_registered() -> None:
@@ -10,6 +10,7 @@ def test_all_required_tables_are_registered() -> None:
         "clubs",
         "club_members",
         "club_activities",
+        "activity_logs",
     }
 
 
@@ -21,11 +22,15 @@ def test_required_columns_exist() -> None:
         },
         Club.__table__: {
             "id", "name", "description", "owner_id", "created_at", "updated_at",
+            "is_deleted", "deleted_at",
         },
         ClubMember.__table__: {"club_id", "user_id", "role", "joined_at"},
         ClubActivity.__table__: {
             "id", "club_id", "title", "description", "assignee_id", "status",
             "priority", "due_date", "created_at", "updated_at",
+        },
+        ActivityLog.__table__: {
+            "id", "club_id", "actor_id", "action", "details", "created_at",
         },
     }
     for table, columns in expected_columns.items():
@@ -56,5 +61,5 @@ def test_sqlalchemy_relationships_can_be_configured() -> None:
         "owned_clubs", "club_memberships", "assigned_activities"
     }
     assert {relationship.key for relationship in Club.__mapper__.relationships} == {
-        "owner", "members", "activities"
+        "owner", "members", "activities", "logs"
     }
