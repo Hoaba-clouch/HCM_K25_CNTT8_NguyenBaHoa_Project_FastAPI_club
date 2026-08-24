@@ -52,6 +52,9 @@ uvicorn app.main:app --reload
 - `GET /users/me`: xem hồ sơ bằng access token.
 - `GET /users`: chỉ ADMIN; hỗ trợ `search`, `is_active`, `offset`, `limit`.
 
+Access và refresh token dùng hai signing key độc lập. Access payload có `sub`,
+`email`, `role`, `type`, `iat`, `exp`; refresh payload chỉ có `sub`, `type`, `exp`.
+
 Tài khoản seed dùng để demo (chỉ dùng trong môi trường phát triển):
 
 ```text

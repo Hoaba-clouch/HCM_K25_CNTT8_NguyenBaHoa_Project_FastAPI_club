@@ -1,13 +1,14 @@
 from collections.abc import Generator
-from datetime import timedelta
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.security import create_access_token, create_refresh_token, create_token, verify_password
+import jwt
+
+from app.core.config import settings
+from app.core.security import create_access_token, create_refresh_token, verify_password
 from app.db.database import Base, get_db
 from app.main import app
 from app.models.user import User, UserRole
@@ -78,7 +79,7 @@ def test_register_hashes_password_and_rejects_duplicate_email(auth_context) -> N
 
 def test_login_returns_tokens_and_access_token_reads_profile(auth_context) -> None:
     client, _ = auth_context
-    register_user(client)
+    user_id = register_user(client).json()["id"]
     login = login_user(client, "student@example.com")
 
     assert login.status_code == 200
@@ -86,6 +87,34 @@ def test_login_returns_tokens_and_access_token_reads_profile(auth_context) -> No
     assert tokens["token_type"] == "bearer"
     assert tokens["access_token"]
     assert tokens["refresh_token"]
+
+    access_payload = jwt.decode(
+        tokens["access_token"],
+        settings.access_token_secret_key,
+        algorithms=[settings.jwt_algorithm],
+    )
+    assert access_payload["sub"] == str(user_id)
+    assert access_payload["email"] == "student@example.com"
+    assert access_payload["role"] == "USER"
+    assert access_payload["type"] == "access"
+    assert "iat" in access_payload
+
+    refresh_payload = jwt.decode(
+        tokens["refresh_token"],
+        settings.refresh_token_secret_key,
+        algorithms=[settings.jwt_algorithm],
+    )
+    assert refresh_payload == {
+        "sub": str(user_id),
+        "type": "refresh",
+        "exp": refresh_payload["exp"],
+    }
+    with pytest.raises(jwt.InvalidSignatureError):
+        jwt.decode(
+            tokens["refresh_token"],
+            settings.access_token_secret_key,
+            algorithms=[settings.jwt_algorithm],
+        )
 
     profile = client.get(
         "/users/me",
@@ -123,7 +152,16 @@ def test_invalid_expired_and_wrong_token_type_are_rejected(auth_context) -> None
     assert invalid.status_code == 401
     assert invalid.json()["error"]["message"] == "Token không hợp lệ"
 
-    expired_token = create_token(user_id, "access", timedelta(seconds=-1))
+    expired_token = jwt.encode(
+        {
+            "sub": str(user_id),
+            "type": "access",
+            "iat": 0,
+            "exp": 1,
+        },
+        settings.access_token_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
     expired = client.get(
         "/users/me", headers={"Authorization": f"Bearer {expired_token}"}
     )
@@ -132,7 +170,7 @@ def test_invalid_expired_and_wrong_token_type_are_rejected(auth_context) -> None
 
     refresh_as_access = client.get(
         "/users/me",
-        headers={"Authorization": f"Bearer {create_refresh_token(user_id)}"},
+        headers={"Authorization": f"Bearer {create_refresh_token({'sub': str(user_id)})}"},
     )
     assert refresh_as_access.status_code == 401
 
@@ -143,7 +181,7 @@ def test_refresh_rotates_tokens_and_rejects_access_token(auth_context) -> None:
 
     refreshed = client.post(
         "/auth/refresh",
-        json={"refresh_token": create_refresh_token(user_id)},
+        json={"refresh_token": create_refresh_token({"sub": str(user_id)})},
     )
     assert refreshed.status_code == 200
     assert refreshed.json()["access_token"]
@@ -151,7 +189,11 @@ def test_refresh_rotates_tokens_and_rejects_access_token(auth_context) -> None:
 
     wrong_type = client.post(
         "/auth/refresh",
-        json={"refresh_token": create_access_token(user_id)},
+        json={
+            "refresh_token": create_access_token(
+                {"sub": str(user_id), "email": "user@example.com", "role": "USER"}
+            )
+        },
     )
     assert wrong_type.status_code == 401
 
@@ -175,14 +217,18 @@ def test_user_cannot_list_users_but_admin_can_search_and_filter(auth_context) ->
         inactive.is_active = False
         db.commit()
 
-    user_token = create_access_token(regular_id)
+    user_token = create_access_token(
+        {"sub": str(regular_id), "email": "regular@example.com", "role": "USER"}
+    )
     forbidden = client.get(
         "/users", headers={"Authorization": f"Bearer {user_token}"}
     )
     assert forbidden.status_code == 403
     assert forbidden.json()["error"]["message"] == "Bạn không có quyền thực hiện thao tác này"
 
-    admin_token = create_access_token(admin_id)
+    admin_token = create_access_token(
+        {"sub": str(admin_id), "email": "admin@example.com", "role": "ADMIN"}
+    )
     result = client.get(
         "/users?search=inactive&is_active=false",
         headers={"Authorization": f"Bearer {admin_token}"},

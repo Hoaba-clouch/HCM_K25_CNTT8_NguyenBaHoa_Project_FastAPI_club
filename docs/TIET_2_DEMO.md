@@ -41,7 +41,9 @@ password=Password123
 ```
 
 Trường tên là `username` vì Swagger theo OAuth2, nhưng giá trị thực tế là email.
-Response gồm `access_token`, `refresh_token`, `token_type` và `expires_in`.
+Response gồm `access_token`, `refresh_token`, `token_type` và `expires_in`. Access
+payload có `sub`, `email`, `role`, `type`, `iat`, `exp`; refresh payload tối giản chỉ
+có `sub`, `type`, `exp`. Hai loại token được ký bằng hai secret khác nhau.
 
 ## 4. Current user
 

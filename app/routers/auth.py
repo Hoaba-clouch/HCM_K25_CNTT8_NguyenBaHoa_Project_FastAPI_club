@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import create_access_token, create_refresh_token, decode_token
+from app.core.security import create_access_token, create_refresh_token, decode_refresh_token
 from app.db.database import get_db
 from app.models.user import User
 from app.schemas.auth import RefreshTokenRequest, TokenResponse
@@ -15,10 +15,16 @@ from app.services.rate_limit import login_rate_limiter
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-def build_token_response(user_id: int) -> TokenResponse:
+def build_token_response(user: User) -> TokenResponse:
     return TokenResponse(
-        access_token=create_access_token(user_id),
-        refresh_token=create_refresh_token(user_id),
+        access_token=create_access_token(
+            {
+                "sub": str(user.id),
+                "email": user.email,
+                "role": user.role.value,
+            }
+        ),
+        refresh_token=create_refresh_token({"sub": str(user.id)}),
         expires_in=settings.access_token_expire_minutes * 60,
     )
 
@@ -62,12 +68,12 @@ def login(
         raise HTTPException(status_code=403, detail="Tài khoản đã bị vô hiệu hóa")
 
     login_rate_limiter.reset(rate_key)
-    return build_token_response(user.id)
+    return build_token_response(user)
 
 
 @router.post("/refresh", response_model=TokenResponse, summary="Cấp lại access token")
 def refresh_token(data: RefreshTokenRequest, db: Session = Depends(get_db)) -> TokenResponse:
-    payload = decode_token(data.refresh_token, expected_type="refresh")
+    payload = decode_refresh_token(data.refresh_token)
     try:
         user_id = int(payload["sub"])
     except (KeyError, TypeError, ValueError) as exc:
@@ -78,4 +84,4 @@ def refresh_token(data: RefreshTokenRequest, db: Session = Depends(get_db)) -> T
         raise HTTPException(status_code=401, detail="Người dùng không tồn tại")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Tài khoản đã bị vô hiệu hóa")
-    return build_token_response(user.id)
+    return build_token_response(user)

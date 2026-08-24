@@ -1,6 +1,5 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
-from uuid import uuid4
 
 import bcrypt
 import jwt
@@ -22,35 +21,43 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
-def create_token(subject: int | str, token_type: TokenType, expires_delta: timedelta) -> str:
+def create_access_token(data: dict[str, Any]) -> str:
     now = datetime.now(UTC)
-    payload: dict[str, Any] = {
-        "sub": str(subject),
-        "type": token_type,
-        "iat": now,
-        "exp": now + expires_delta,
-        "jti": str(uuid4()),
-    }
-    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
-
-
-def create_access_token(subject: int | str) -> str:
-    return create_token(
-        subject,
-        "access",
-        timedelta(minutes=settings.access_token_expire_minutes),
+    payload = data.copy()
+    payload.update(
+        {
+            "type": "access",
+            "iat": now,
+            "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
+        }
+    )
+    return jwt.encode(
+        payload,
+        settings.access_token_secret_key,
+        algorithm=settings.jwt_algorithm,
     )
 
 
-def create_refresh_token(subject: int | str) -> str:
-    return create_token(
-        subject,
-        "refresh",
-        timedelta(days=settings.refresh_token_expire_days),
+def create_refresh_token(data: dict[str, Any]) -> str:
+    payload = data.copy()
+    payload.update(
+        {
+            "type": "refresh",
+            "exp": datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days),
+        }
+    )
+    return jwt.encode(
+        payload,
+        settings.refresh_token_secret_key,
+        algorithm=settings.jwt_algorithm,
     )
 
 
-def decode_token(token: str, expected_type: TokenType) -> dict[str, Any]:
+def decode_token(
+    token: str,
+    expected_type: TokenType,
+    secret_key: str,
+) -> dict[str, Any]:
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Token không hợp lệ",
@@ -59,9 +66,9 @@ def decode_token(token: str, expected_type: TokenType) -> dict[str, Any]:
     try:
         payload = jwt.decode(
             token,
-            settings.secret_key,
+            secret_key,
             algorithms=[settings.jwt_algorithm],
-            options={"require": ["sub", "type", "iat", "exp"]},
+            options={"require": ["sub", "type", "exp"]},
         )
     except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
@@ -75,3 +82,11 @@ def decode_token(token: str, expected_type: TokenType) -> dict[str, Any]:
     if payload.get("type") != expected_type:
         raise credentials_error
     return payload
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    return decode_token(token, "access", settings.access_token_secret_key)
+
+
+def decode_refresh_token(token: str) -> dict[str, Any]:
+    return decode_token(token, "refresh", settings.refresh_token_secret_key)

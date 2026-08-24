@@ -9,7 +9,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = Field(default=False, validation_alias="APP_DEBUG")
     database_url: str = "mysql+pymysql://club_user:club_password@localhost:3306/club_management?charset=utf8mb4"
-    secret_key: str = Field(min_length=16)
+    access_token_secret_key: str = Field(min_length=32)
+    refresh_token_secret_key: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
