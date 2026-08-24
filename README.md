@@ -60,6 +60,10 @@ Tài khoản seed dùng để demo (chỉ dùng trong môi trường phát tri�
 ```text
 admin@club.example.com  / ChangeMe123!  (ADMIN)
 member@club.example.com / ChangeMe123!  (USER)
+an@club.example.com     / ChangeMe123!  (USER)
+binh@club.example.com   / ChangeMe123!  (USER)
+chi@club.example.com    / ChangeMe123!  (USER)
+dung@club.example.com   / ChangeMe123!  (USER)
 ```
 
 Trong Swagger, gọi `/auth/login`, sao chép `access_token`, sau đó bấm nút
@@ -90,3 +94,4 @@ tests/             # automated tests
 
 Kịch bản trình bày chi tiết cho Tiết 2 nằm trong `docs/TIET_2_DEMO.md`.
 Kịch bản trình bày chi tiết cho Tiết 3 nằm trong `docs/TIET_3_DEMO.md`.
+Dữ liệu và tài khoản test Tiết 3 nằm trong `docs/DU_LIEU_TEST_TIET_3.md`.

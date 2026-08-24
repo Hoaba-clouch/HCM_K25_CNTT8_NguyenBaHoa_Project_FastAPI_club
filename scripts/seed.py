@@ -37,7 +37,34 @@ def get_or_create_user(
         )
         db.add(user)
         db.flush()
+    else:
+        user.full_name = full_name
+        user.role = role
+        user.is_active = True
+        user.password_hash = hash_password("ChangeMe123!")
     return user
+
+
+def get_or_create_club(db, name: str, description: str, owner: User) -> Club:
+    club = db.scalar(select(Club).where(Club.name == name))
+    if club is None:
+        club = Club(name=name, description=description, owner_id=owner.id)
+        db.add(club)
+        db.flush()
+    else:
+        club.description = description
+        club.owner_id = owner.id
+        club.is_deleted = False
+        club.deleted_at = None
+    return club
+
+
+def ensure_membership(db, club: Club, user: User, role: ClubMemberRole) -> None:
+    membership = db.get(ClubMember, (club.id, user.id))
+    if membership is None:
+        db.add(ClubMember(club_id=club.id, user_id=user.id, role=role))
+    else:
+        membership.role = role
 
 
 def seed() -> None:
@@ -56,32 +83,63 @@ def seed() -> None:
             UserRole.USER,
             legacy_email="member@club.local",
         )
+        an = get_or_create_user(db, "an@club.example.com", "Nguyễn Văn An", UserRole.USER)
+        binh = get_or_create_user(db, "binh@club.example.com", "Trần Gia Bình", UserRole.USER)
+        chi = get_or_create_user(db, "chi@club.example.com", "Lê Minh Chi", UserRole.USER)
+        dung = get_or_create_user(db, "dung@club.example.com", "Phạm Hoàng Dũng", UserRole.USER)
 
-        club = db.scalar(select(Club).where(Club.name == "Câu lạc bộ Công nghệ"))
-        if club is None:
-            club = Club(
-                name="Câu lạc bộ Công nghệ",
-                description="Câu lạc bộ mẫu phục vụ kiểm thử và demo.",
-                owner_id=admin.id,
-            )
-            db.add(club)
-            db.flush()
+        technology_club = get_or_create_club(
+            db,
+            "Câu lạc bộ Công nghệ",
+            "Nghiên cứu lập trình, phần mềm và tổ chức workshop công nghệ.",
+            admin,
+        )
+        music_club = get_or_create_club(
+            db,
+            "Câu lạc bộ Âm nhạc",
+            "Sinh hoạt văn nghệ, luyện tập và tổ chức chương trình âm nhạc.",
+            member,
+        )
+        sports_club = get_or_create_club(
+            db,
+            "Câu lạc bộ Thể thao",
+            "Tổ chức hoạt động bóng đá, cầu lông và rèn luyện sức khỏe.",
+            an,
+        )
+        volunteer_club = get_or_create_club(
+            db,
+            "Câu lạc bộ Tình nguyện",
+            "Tổ chức hoạt động cộng đồng và hỗ trợ sinh viên.",
+            binh,
+        )
 
-        for user, role in ((admin, ClubMemberRole.OWNER), (member, ClubMemberRole.MEMBER)):
-            membership = db.get(ClubMember, (club.id, user.id))
-            if membership is None:
-                db.add(ClubMember(club_id=club.id, user_id=user.id, role=role))
+        memberships = (
+            (technology_club, admin, ClubMemberRole.OWNER),
+            (technology_club, member, ClubMemberRole.MEMBER),
+            (technology_club, an, ClubMemberRole.MEMBER),
+            (music_club, member, ClubMemberRole.OWNER),
+            (music_club, binh, ClubMemberRole.MEMBER),
+            (music_club, chi, ClubMemberRole.MEMBER),
+            (sports_club, an, ClubMemberRole.OWNER),
+            (sports_club, admin, ClubMemberRole.MEMBER),
+            (sports_club, dung, ClubMemberRole.MEMBER),
+            (volunteer_club, binh, ClubMemberRole.OWNER),
+            (volunteer_club, member, ClubMemberRole.MEMBER),
+            (volunteer_club, chi, ClubMemberRole.MEMBER),
+        )
+        for club, user, role in memberships:
+            ensure_membership(db, club, user, role)
 
         activity = db.scalar(
             select(ClubActivity).where(
-                ClubActivity.club_id == club.id,
+                ClubActivity.club_id == technology_club.id,
                 ClubActivity.title == "Tổ chức workshop FastAPI",
             )
         )
         if activity is None:
             db.add(
                 ClubActivity(
-                    club_id=club.id,
+                    club_id=technology_club.id,
                     title="Tổ chức workshop FastAPI",
                     description="Chuẩn bị nội dung và địa điểm cho workshop.",
                     assignee_id=member.id,
@@ -92,7 +150,7 @@ def seed() -> None:
             )
 
         db.commit()
-        print("Seed completed. Demo password: ChangeMe123!")
+        print("Seed completed: 6 users, 4 clubs. Demo password: ChangeMe123!")
 
 
 if __name__ == "__main__":
