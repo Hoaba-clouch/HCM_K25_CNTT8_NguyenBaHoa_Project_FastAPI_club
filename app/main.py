@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
+from app.routers.activities import router as activities_router
 from app.routers.demo import router as demo_router
 from app.routers.auth import router as auth_router
 from app.routers.clubs import router as clubs_router
@@ -21,6 +22,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(users_router)
     app.include_router(clubs_router)
+    app.include_router(activities_router)
     if settings.app_env == "development":
         app.include_router(demo_router)
     return app
