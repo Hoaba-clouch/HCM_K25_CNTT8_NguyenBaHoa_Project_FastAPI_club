@@ -186,7 +186,7 @@ def test_invalid_expired_and_wrong_token_type_are_rejected(auth_context) -> None
 
     refresh_as_access = client.get(
         "/users/me",
-        headers={"Authorization": f"Bearer {create_refresh_token({'sub': str(user_id)})}"},
+        headers={"Authorization": f"Bearer {create_refresh_token(sub=str(user_id))}"},
     )
     assert refresh_as_access.status_code == 401
 
@@ -197,7 +197,7 @@ def test_refresh_rotates_tokens_and_rejects_access_token(auth_context) -> None:
 
     refreshed = client.post(
         "/auth/refresh",
-        json={"refresh_token": create_refresh_token({"sub": str(user_id)})},
+        json={"refresh_token": create_refresh_token(sub=str(user_id))},
     )
     assert refreshed.status_code == 200
     assert refreshed.json()["data"]["access_token"]
@@ -207,7 +207,7 @@ def test_refresh_rotates_tokens_and_rejects_access_token(auth_context) -> None:
         "/auth/refresh",
         json={
             "refresh_token": create_access_token(
-                {"sub": str(user_id), "email": "user@example.com", "role": "USER"}
+                sub=str(user_id), email="user@example.com", role="USER"
             )
         },
     )
@@ -234,7 +234,7 @@ def test_user_cannot_list_users_but_admin_can_search_and_filter(auth_context) ->
         db.commit()
 
     user_token = create_access_token(
-        {"sub": str(regular_id), "email": "regular@example.com", "role": "USER"}
+        sub=str(regular_id), email="regular@example.com", role="USER"
     )
     forbidden = client.get(
         "/users", headers={"Authorization": f"Bearer {user_token}"}
@@ -243,7 +243,7 @@ def test_user_cannot_list_users_but_admin_can_search_and_filter(auth_context) ->
     assert forbidden.json()["message"] == "Bạn không có quyền thực hiện thao tác này"
 
     admin_token = create_access_token(
-        {"sub": str(admin_id), "email": "admin@example.com", "role": "ADMIN"}
+        sub=str(admin_id), email="admin@example.com", role="ADMIN"
     )
     result = client.get(
         "/users?search=inactive&is_active=false",

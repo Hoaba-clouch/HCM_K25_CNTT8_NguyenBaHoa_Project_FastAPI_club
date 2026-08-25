@@ -1,10 +1,16 @@
 from collections.abc import Callable
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
+from app.core.auth_exceptions import (
+    InactiveAccountException,
+    InvalidTokenException,
+    PermissionDeniedException,
+    TokenUserNotFoundException,
+)
 from app.db.database import get_db
 from app.models.user import User, UserRole
 
@@ -19,34 +25,20 @@ def get_current_user(
     try:
         user_id = int(payload["sub"])
     except (KeyError, TypeError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token không hợp lệ",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
+        raise InvalidTokenException() from exc
 
     user = db.get(User, user_id)
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Người dùng trong token không tồn tại",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise TokenUserNotFoundException()
     if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tài khoản đã bị vô hiệu hóa",
-        )
+        raise InactiveAccountException()
     return user
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[..., User]:
     def role_guard(current_user: User = Depends(get_current_user)) -> User:
         if current_user.role not in allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Bạn không có quyền thực hiện thao tác này",
-            )
+            raise PermissionDeniedException()
         return current_user
 
     return role_guard

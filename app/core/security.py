@@ -3,8 +3,7 @@ from typing import Any, Literal
 
 import bcrypt
 import jwt
-from fastapi import HTTPException, status
-
+from app.core.auth_exceptions import ExpiredTokenException, InvalidTokenException
 from app.core.config import settings
 
 TokenType = Literal["access", "refresh"]
@@ -21,16 +20,16 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(data: dict[str, Any]) -> str:
+def create_access_token(*, sub: str, email: str, role: str) -> str:
     now = datetime.now(UTC)
-    payload = data.copy()
-    payload.update(
-        {
-            "type": "access",
-            "iat": now,
-            "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
-        }
-    )
+    payload = {
+        "sub": sub,
+        "email": email,
+        "role": role,
+        "type": "access",
+        "iat": now,
+        "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
+    }
     return jwt.encode(
         payload,
         settings.access_token_secret_key,
@@ -38,14 +37,12 @@ def create_access_token(data: dict[str, Any]) -> str:
     )
 
 
-def create_refresh_token(data: dict[str, Any]) -> str:
-    payload = data.copy()
-    payload.update(
-        {
-            "type": "refresh",
-            "exp": datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days),
-        }
-    )
+def create_refresh_token(*, sub: str) -> str:
+    payload = {
+        "sub": sub,
+        "type": "refresh",
+        "exp": datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days),
+    }
     return jwt.encode(
         payload,
         settings.refresh_token_secret_key,
@@ -58,11 +55,7 @@ def decode_token(
     expected_type: TokenType,
     secret_key: str,
 ) -> dict[str, Any]:
-    credentials_error = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Token không hợp lệ",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    credentials_error = InvalidTokenException()
     try:
         payload = jwt.decode(
             token,
@@ -71,11 +64,7 @@ def decode_token(
             options={"require": ["sub", "type", "exp"]},
         )
     except jwt.ExpiredSignatureError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token đã hết hạn",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
+        raise ExpiredTokenException() from exc
     except jwt.InvalidTokenError as exc:
         raise credentials_error from exc
 

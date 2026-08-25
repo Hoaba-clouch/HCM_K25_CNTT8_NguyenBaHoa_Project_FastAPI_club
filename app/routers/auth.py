@@ -4,6 +4,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.auth_exceptions import (
+    InactiveAccountException,
+    InvalidCredentialsException,
+    InvalidRefreshTokenException,
+    TokenUserNotFoundException,
+)
 from app.core.responses import success_response
 from app.core.security import create_access_token, create_refresh_token, decode_refresh_token
 from app.db.database import get_db
@@ -20,13 +26,11 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 def build_token_response(user: User) -> TokenResponse:
     return TokenResponse(
         access_token=create_access_token(
-            {
-                "sub": str(user.id),
-                "email": user.email,
-                "role": user.role.value,
-            }
+            sub=str(user.id),
+            email=user.email,
+            role=user.role.value,
         ),
-        refresh_token=create_refresh_token({"sub": str(user.id)}),
+        refresh_token=create_refresh_token(sub=str(user.id)),
         expires_in=settings.access_token_expire_minutes * 60,
     )
 
@@ -60,14 +64,10 @@ def authenticate_login(
     user = authenticate_user(db, form_data.username, form_data.password)
     if user is None:
         login_rate_limiter.record_failure(rate_key)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email hoặc mật khẩu không chính xác",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise InvalidCredentialsException()
     if not user.is_active:
         login_rate_limiter.record_failure(rate_key)
-        raise HTTPException(status_code=403, detail="Tài khoản đã bị vô hiệu hóa")
+        raise InactiveAccountException()
 
     login_rate_limiter.reset(rate_key)
     return build_token_response(user)
@@ -98,11 +98,11 @@ def refresh_token(data: RefreshTokenRequest, db: Session = Depends(get_db)) -> d
     try:
         user_id = int(payload["sub"])
     except (KeyError, TypeError, ValueError) as exc:
-        raise HTTPException(status_code=401, detail="Refresh token không hợp lệ") from exc
+        raise InvalidRefreshTokenException() from exc
 
     user = db.get(User, user_id)
     if user is None:
-        raise HTTPException(status_code=401, detail="Người dùng không tồn tại")
+        raise TokenUserNotFoundException()
     if not user.is_active:
-        raise HTTPException(status_code=403, detail="Tài khoản đã bị vô hiệu hóa")
+        raise InactiveAccountException()
     return success_response(build_token_response(user), "Cấp lại token thành công")
