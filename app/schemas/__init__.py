@@ -1,5 +1,6 @@
 from app.schemas.activity import ActivityCreate, ActivityResponse, ActivityUpdate
 from app.schemas.auth import RefreshTokenRequest, TokenResponse
+from app.schemas.common import ApiResponse
 from app.schemas.club import (
     ClubCreate,
     ClubMemberCreate,
@@ -14,6 +15,7 @@ __all__ = [
     "ActivityCreate",
     "ActivityResponse",
     "ActivityUpdate",
+    "ApiResponse",
     "RefreshTokenRequest",
     "TokenResponse",
     "ClubCreate",

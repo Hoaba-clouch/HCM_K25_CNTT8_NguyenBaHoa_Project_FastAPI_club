@@ -6,10 +6,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
+from app.core.responses import success_response
 from app.dependencies.auth import get_current_user
 from app.models.club import Club, ClubMember, ClubMemberRole
 from app.models.user import User
 from app.schemas.club import ClubCreate, ClubMemberCreate, ClubMemberResponse, ClubResponse, ClubUpdate
+from app.schemas.common import ApiResponse
 from app.services.clubs import (
     add_activity_log,
     get_active_club,
@@ -21,12 +23,12 @@ from app.services.clubs import (
 router = APIRouter(prefix="/clubs", tags=["Clubs"])
 
 
-@router.post("", response_model=ClubResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ApiResponse[ClubResponse], status_code=status.HTTP_201_CREATED)
 def create_club(
     data: ClubCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Club:
+) -> dict:
     club = Club(name=data.name, description=data.description, owner_id=current_user.id)
     db.add(club)
     db.flush()
@@ -40,15 +42,15 @@ def create_club(
     add_activity_log(db, club.id, current_user.id, "CLUB_CREATED")
     db.commit()
     db.refresh(club)
-    return club
+    return success_response(club, "Tạo câu lạc bộ thành công", status.HTTP_201_CREATED)
 
 
-@router.get("", response_model=list[ClubResponse])
+@router.get("", response_model=ApiResponse[list[ClubResponse]])
 def list_my_clubs(
     search: str | None = Query(default=None, max_length=150),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[Club]:
+) -> dict:
     statement = (
         select(Club)
         .join(ClubMember, ClubMember.club_id == Club.id)
@@ -57,27 +59,28 @@ def list_my_clubs(
     )
     if search and (normalized_search := search.strip()):
         statement = statement.where(Club.name.ilike(f"%{normalized_search}%"))
-    return list(db.scalars(statement).all())
+    clubs = list(db.scalars(statement).all())
+    return success_response(clubs, "Lấy danh sách câu lạc bộ thành công")
 
 
-@router.get("/{club_id}", response_model=ClubResponse)
+@router.get("/{club_id}", response_model=ApiResponse[ClubResponse])
 def get_club(
     club_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Club:
+) -> dict:
     club = get_active_club(db, club_id)
     require_club_member(db, club, current_user)
-    return club
+    return success_response(club, "Lấy chi tiết câu lạc bộ thành công")
 
 
-@router.patch("/{club_id}", response_model=ClubResponse)
+@router.patch("/{club_id}", response_model=ApiResponse[ClubResponse])
 def update_club(
     club_id: int,
     data: ClubUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Club:
+) -> dict:
     club = get_active_club(db, club_id)
     require_club_owner(club, current_user)
     for field, value in data.model_dump(exclude_unset=True).items():
@@ -85,16 +88,16 @@ def update_club(
     add_activity_log(db, club.id, current_user.id, "CLUB_UPDATED")
     db.commit()
     db.refresh(club)
-    return club
+    return success_response(club, "Cập nhật câu lạc bộ thành công")
 
 
-@router.put("/{club_id}", response_model=ClubResponse)
+@router.put("/{club_id}", response_model=ApiResponse[ClubResponse])
 def replace_club(
     club_id: int,
     data: ClubCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Club:
+) -> dict:
     club = get_active_club(db, club_id)
     require_club_owner(club, current_user)
     club.name = data.name
@@ -102,7 +105,7 @@ def replace_club(
     add_activity_log(db, club.id, current_user.id, "CLUB_UPDATED")
     db.commit()
     db.refresh(club)
-    return club
+    return success_response(club, "Thay thế thông tin câu lạc bộ thành công")
 
 
 @router.delete("/{club_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -122,7 +125,7 @@ def delete_club(
 
 @router.post(
     "/{club_id}/members",
-    response_model=ClubMemberResponse,
+    response_model=ApiResponse[ClubMemberResponse],
     status_code=status.HTTP_201_CREATED,
 )
 def add_club_member(
@@ -130,7 +133,7 @@ def add_club_member(
     data: ClubMemberCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> ClubMember:
+) -> dict:
     club = get_active_club(db, club_id)
     require_club_owner(club, current_user)
     target_user = db.get(User, data.user_id)
@@ -160,19 +163,24 @@ def add_club_member(
         db.rollback()
         raise HTTPException(status_code=400, detail="Người dùng đã là thành viên câu lạc bộ") from exc
     db.refresh(membership)
-    return membership
+    return success_response(
+        membership,
+        "Thêm thành viên thành công",
+        status.HTTP_201_CREATED,
+    )
 
 
-@router.get("/{club_id}/members", response_model=list[ClubMemberResponse])
+@router.get("/{club_id}/members", response_model=ApiResponse[list[ClubMemberResponse]])
 def list_club_members(
     club_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[ClubMember]:
+) -> dict:
     club = get_active_club(db, club_id)
     require_club_member(db, club, current_user)
     statement = select(ClubMember).where(ClubMember.club_id == club.id).order_by(ClubMember.joined_at)
-    return list(db.scalars(statement).all())
+    members = list(db.scalars(statement).all())
+    return success_response(members, "Lấy danh sách thành viên thành công")
 
 
 @router.delete("/{club_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

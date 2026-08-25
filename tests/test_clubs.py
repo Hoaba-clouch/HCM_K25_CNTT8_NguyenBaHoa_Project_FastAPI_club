@@ -45,7 +45,7 @@ def create_user(client: TestClient, email: str, full_name: str) -> tuple[int, st
     assert response.status_code == 201
     login = client.post("/auth/login", data={"username": email, "password": password})
     assert login.status_code == 200
-    return response.json()["id"], login.json()["access_token"]
+    return response.json()["data"]["id"], login.json()["data"]["access_token"]
 
 
 def bearer(token: str) -> dict[str, str]:
@@ -59,7 +59,7 @@ def create_club(client: TestClient, token: str, name: str = "CLB Công nghệ") 
         headers=bearer(token),
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    return response.json()["data"]
 
 
 def test_create_club_auto_adds_owner_and_lists_only_my_clubs(club_context) -> None:
@@ -70,8 +70,10 @@ def test_create_club_auto_adds_owner_and_lists_only_my_clubs(club_context) -> No
 
     assert club["owner_id"] == owner_id
     assert club["is_deleted"] is False
-    assert client.get("/clubs?search=công", headers=bearer(owner_token)).json()[0]["id"] == club["id"]
-    assert client.get("/clubs", headers=bearer(outsider_token)).json() == []
+    created_response = client.get(f"/clubs/{club['id']}", headers=bearer(owner_token)).json()
+    assert set(created_response) == {"success", "status_code", "message", "data", "errors", "timestamp"}
+    assert client.get("/clubs?search=công", headers=bearer(owner_token)).json()["data"][0]["id"] == club["id"]
+    assert client.get("/clubs", headers=bearer(outsider_token)).json()["data"] == []
 
     with testing_session() as db:
         membership = db.get(ClubMember, (club["id"], owner_id))
@@ -93,7 +95,7 @@ def test_member_management_and_permissions(club_context) -> None:
         headers=bearer(owner_token),
     )
     assert added.status_code == 201
-    assert added.json()["role"] == "MEMBER"
+    assert added.json()["data"]["role"] == "MEMBER"
 
     duplicate = client.post(
         f"/clubs/{club_id}/members",
@@ -104,7 +106,7 @@ def test_member_management_and_permissions(club_context) -> None:
 
     members = client.get(f"/clubs/{club_id}/members", headers=bearer(member_token))
     assert members.status_code == 200
-    assert {item["user_id"] for item in members.json()} == {owner_id, member_id}
+    assert {item["user_id"] for item in members.json()["data"]} == {owner_id, member_id}
     assert client.get(f"/clubs/{club_id}", headers=bearer(outsider_token)).status_code == 403
     assert client.patch(
         f"/clubs/{club_id}", json={"name": "Không được sửa"}, headers=bearer(member_token)
@@ -131,16 +133,16 @@ def test_update_and_soft_delete_club_write_logs(club_context) -> None:
         headers=bearer(token),
     )
     assert updated.status_code == 200
-    assert updated.json()["name"] == "CLB Lập trình"
+    assert updated.json()["data"]["name"] == "CLB Lập trình"
     replaced = client.put(
         f"/clubs/{club_id}",
         json={"name": "CLB Phần mềm", "description": "Mô tả mới"},
         headers=bearer(token),
     )
     assert replaced.status_code == 200
-    assert replaced.json()["name"] == "CLB Phần mềm"
+    assert replaced.json()["data"]["name"] == "CLB Phần mềm"
     assert client.delete(f"/clubs/{club_id}", headers=bearer(token)).status_code == 204
-    assert client.get("/clubs", headers=bearer(token)).json() == []
+    assert client.get("/clubs", headers=bearer(token)).json()["data"] == []
     assert client.get(f"/clubs/{club_id}", headers=bearer(token)).status_code == 404
 
     with testing_session() as db:

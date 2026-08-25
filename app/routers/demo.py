@@ -1,6 +1,8 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
+from app.core.responses import success_response
+from app.schemas.common import ApiResponse
 
 router = APIRouter(prefix="/demo", tags=["Demo errors"])
 
@@ -13,6 +15,6 @@ def demo_http_error(status_code: Literal["400", "403", "404", "500"]) -> None:
     raise HTTPException(status_code=numeric_status, detail="Lỗi mô phỏng phục vụ demo")
 
 
-@router.get("/validation", summary="Tạo lỗi validation 422")
-def demo_validation(value: int = Query(gt=0, description="Nhập 0 để tạo lỗi 422")) -> dict[str, int]:
-    return {"value": value}
+@router.get("/validation", response_model=ApiResponse[dict[str, int]], summary="Tạo lỗi validation 422")
+def demo_validation(value: int = Query(gt=0, description="Nhập 0 để tạo lỗi 422")) -> dict:
+    return success_response({"value": value}, "Dữ liệu hợp lệ")

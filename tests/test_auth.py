@@ -63,8 +63,8 @@ def test_register_hashes_password_and_rejects_duplicate_email(auth_context) -> N
     response = register_user(client, email="Student@Example.com")
 
     assert response.status_code == 201
-    assert response.json()["email"] == "student@example.com"
-    assert "password_hash" not in response.json()
+    assert response.json()["data"]["email"] == "student@example.com"
+    assert "password_hash" not in response.json()["data"]
 
     with testing_session() as db:
         user = db.scalar(select(User).where(User.email == "student@example.com"))
@@ -74,16 +74,18 @@ def test_register_hashes_password_and_rejects_duplicate_email(auth_context) -> N
 
     duplicate = register_user(client, email="STUDENT@example.com")
     assert duplicate.status_code == 400
-    assert duplicate.json()["error"]["message"] == "Email đã được sử dụng"
+    assert duplicate.json()["message"] == "Email đã được sử dụng"
 
 
 def test_login_returns_tokens_and_access_token_reads_profile(auth_context) -> None:
     client, _ = auth_context
-    user_id = register_user(client).json()["id"]
+    user_id = register_user(client).json()["data"]["id"]
     login = login_user(client, "student@example.com")
 
     assert login.status_code == 200
-    tokens = login.json()
+    login_body = login.json()
+    assert set(login_body) == {"success", "status_code", "message", "data", "errors", "timestamp"}
+    tokens = login_body["data"]
     assert tokens["token_type"] == "bearer"
     assert tokens["access_token"]
     assert tokens["refresh_token"]
@@ -121,8 +123,22 @@ def test_login_returns_tokens_and_access_token_reads_profile(auth_context) -> No
         headers={"Authorization": f"Bearer {tokens['access_token']}"},
     )
     assert profile.status_code == 200
-    assert profile.json()["email"] == "student@example.com"
-    assert "password_hash" not in profile.json()
+    assert profile.json()["data"]["email"] == "student@example.com"
+    assert "password_hash" not in profile.json()["data"]
+
+
+def test_hidden_oauth2_token_endpoint_keeps_swagger_authorize_compatible(auth_context) -> None:
+    client, _ = auth_context
+    register_user(client)
+    response = client.post(
+        "/auth/token",
+        data={"username": "student@example.com", "password": "Password123"},
+    )
+    assert response.status_code == 200
+    assert response.json()["token_type"] == "bearer"
+    document = client.get("/openapi.json").json()
+    assert "/auth/token" not in document["paths"]
+    assert document["components"]["securitySchemes"]["OAuth2PasswordBearer"]["flows"]["password"]["tokenUrl"] == "/auth/token"
 
 
 def test_wrong_credentials_and_inactive_account_return_correct_errors(auth_context) -> None:
@@ -141,16 +157,16 @@ def test_wrong_credentials_and_inactive_account_return_correct_errors(auth_conte
 
     inactive = login_user(client, "student@example.com")
     assert inactive.status_code == 403
-    assert inactive.json()["error"]["message"] == "Tài khoản đã bị vô hiệu hóa"
+    assert inactive.json()["message"] == "Tài khoản đã bị vô hiệu hóa"
 
 
 def test_invalid_expired_and_wrong_token_type_are_rejected(auth_context) -> None:
     client, _ = auth_context
-    user_id = register_user(client).json()["id"]
+    user_id = register_user(client).json()["data"]["id"]
 
     invalid = client.get("/users/me", headers={"Authorization": "Bearer not-a-jwt"})
     assert invalid.status_code == 401
-    assert invalid.json()["error"]["message"] == "Token không hợp lệ"
+    assert invalid.json()["message"] == "Token không hợp lệ"
 
     expired_token = jwt.encode(
         {
@@ -166,7 +182,7 @@ def test_invalid_expired_and_wrong_token_type_are_rejected(auth_context) -> None
         "/users/me", headers={"Authorization": f"Bearer {expired_token}"}
     )
     assert expired.status_code == 401
-    assert expired.json()["error"]["message"] == "Token đã hết hạn"
+    assert expired.json()["message"] == "Token đã hết hạn"
 
     refresh_as_access = client.get(
         "/users/me",
@@ -177,15 +193,15 @@ def test_invalid_expired_and_wrong_token_type_are_rejected(auth_context) -> None
 
 def test_refresh_rotates_tokens_and_rejects_access_token(auth_context) -> None:
     client, _ = auth_context
-    user_id = register_user(client).json()["id"]
+    user_id = register_user(client).json()["data"]["id"]
 
     refreshed = client.post(
         "/auth/refresh",
         json={"refresh_token": create_refresh_token({"sub": str(user_id)})},
     )
     assert refreshed.status_code == 200
-    assert refreshed.json()["access_token"]
-    assert refreshed.json()["refresh_token"]
+    assert refreshed.json()["data"]["access_token"]
+    assert refreshed.json()["data"]["refresh_token"]
 
     wrong_type = client.post(
         "/auth/refresh",
@@ -200,13 +216,13 @@ def test_refresh_rotates_tokens_and_rejects_access_token(auth_context) -> None:
 
 def test_user_cannot_list_users_but_admin_can_search_and_filter(auth_context) -> None:
     client, testing_session = auth_context
-    regular_id = register_user(client, email="regular@example.com", full_name="Regular User").json()["id"]
-    admin_id = register_user(client, email="admin@example.com", full_name="Admin User").json()["id"]
+    regular_id = register_user(client, email="regular@example.com", full_name="Regular User").json()["data"]["id"]
+    admin_id = register_user(client, email="admin@example.com", full_name="Admin User").json()["data"]["id"]
     inactive_id = register_user(
         client,
         email="inactive@example.com",
         full_name="Inactive Student",
-    ).json()["id"]
+    ).json()["data"]["id"]
 
     with testing_session() as db:
         admin = db.get(User, admin_id)
@@ -224,7 +240,7 @@ def test_user_cannot_list_users_but_admin_can_search_and_filter(auth_context) ->
         "/users", headers={"Authorization": f"Bearer {user_token}"}
     )
     assert forbidden.status_code == 403
-    assert forbidden.json()["error"]["message"] == "Bạn không có quyền thực hiện thao tác này"
+    assert forbidden.json()["message"] == "Bạn không có quyền thực hiện thao tác này"
 
     admin_token = create_access_token(
         {"sub": str(admin_id), "email": "admin@example.com", "role": "ADMIN"}
@@ -234,7 +250,7 @@ def test_user_cannot_list_users_but_admin_can_search_and_filter(auth_context) ->
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert result.status_code == 200
-    assert [user["email"] for user in result.json()] == ["inactive@example.com"]
+    assert [user["email"] for user in result.json()["data"]] == ["inactive@example.com"]
 
 
 def test_login_rate_limit_blocks_sixth_failed_attempt(auth_context) -> None:
@@ -247,5 +263,5 @@ def test_login_rate_limit_blocks_sixth_failed_attempt(auth_context) -> None:
 
     blocked = login_user(client, "student@example.com", "WrongPassword")
     assert blocked.status_code == 429
-    assert blocked.json()["error"]["code"] == "HTTP_429"
+    assert blocked.json()["errors"]["code"] == "HTTP_429"
     assert int(blocked.headers["retry-after"]) >= 1

@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -17,12 +18,17 @@ def error_response(
     details: Any = None,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
+    errors: dict[str, Any] = {"code": code}
+    if details is not None:
+        errors["details"] = details
     content: dict[str, Any] = {
         "success": False,
-        "error": {"code": code, "message": message},
+        "status_code": status_code,
+        "message": message,
+        "data": None,
+        "errors": errors,
+        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
     }
-    if details is not None:
-        content["error"]["details"] = details
     return JSONResponse(status_code=status_code, content=content, headers=headers)
 
 

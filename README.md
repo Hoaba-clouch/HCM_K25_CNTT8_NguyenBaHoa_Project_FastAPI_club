@@ -95,3 +95,4 @@ tests/             # automated tests
 Kịch bản trình bày chi tiết cho Tiết 2 nằm trong `docs/TIET_2_DEMO.md`.
 Kịch bản trình bày chi tiết cho Tiết 3 nằm trong `docs/TIET_3_DEMO.md`.
 Dữ liệu và tài khoản test Tiết 3 nằm trong `docs/DU_LIEU_TEST_TIET_3.md`.
+Chuẩn response sáu trường nằm trong `docs/RESPONSE_FORMAT.md`.
