@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
+    attachment_upload_dir: str = "uploads"
+    max_attachment_size_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=".env",

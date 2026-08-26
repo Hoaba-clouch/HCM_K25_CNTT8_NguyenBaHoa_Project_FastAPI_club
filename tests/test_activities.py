@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import settings
 from app.db.database import Base, get_db
 from app.main import app
 from app.services.rate_limit import login_rate_limiter
@@ -296,3 +298,126 @@ def test_workflow_validation_and_only_owner_can_delete(activity_context) -> None
         f"/activities/{activity['id']}",
         headers=bearer(str(data["owner_token"])),
     ).status_code == 404
+
+def test_members_can_create_and_view_comments_but_outsider_cannot(activity_context) -> None:
+    client, data = activity_context
+    activity = create_activity(
+        client,
+        int(data["club_id"]),
+        str(data["owner_token"]),
+    )
+
+    created = client.post(
+        f"/activities/{activity['id']}/comments",
+        json={"content": "  Cần chuẩn bị máy chiếu  "},
+        headers=bearer(str(data["member_token"])),
+    )
+    assert created.status_code == 201
+    assert created.json()["data"]["content"] == "Cần chuẩn bị máy chiếu"
+    assert created.json()["data"]["author_id"] == data["member_id"]
+
+    listed = client.get(
+        f"/activities/{activity['id']}/comments",
+        headers=bearer(str(data["owner_token"])),
+    )
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()["data"]] == [
+        created.json()["data"]["id"]
+    ]
+
+    forbidden = client.get(
+        f"/activities/{activity['id']}/comments",
+        headers=bearer(str(data["outsider_token"])),
+    )
+    assert forbidden.status_code == 403
+    blank = client.post(
+        f"/activities/{activity['id']}/comments",
+        json={"content": "   "},
+        headers=bearer(str(data["member_token"])),
+    )
+    assert blank.status_code == 422
+
+
+def test_member_can_upload_and_list_safe_attachment(
+    activity_context,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    client, data = activity_context
+    monkeypatch.setattr(settings, "attachment_upload_dir", str(tmp_path / "uploads"))
+    activity = create_activity(
+        client,
+        int(data["club_id"]),
+        str(data["owner_token"]),
+    )
+
+    uploaded = client.post(
+        f"/activities/{activity['id']}/attachments",
+        files={"file": ("../../evidence.png", b"png-content", "image/png")},
+        headers=bearer(str(data["member_token"])),
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    attachment = uploaded.json()["data"]
+    assert attachment["original_filename"] == "evidence.png"
+    assert attachment["content_type"] == "image/png"
+    assert attachment["size_bytes"] == len(b"png-content")
+    assert Path(attachment["file_path"]).is_file()
+
+    listed = client.get(
+        f"/activities/{activity['id']}/attachments",
+        headers=bearer(str(data["owner_token"])),
+    )
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()["data"]] == [attachment["id"]]
+
+    forbidden = client.post(
+        f"/activities/{activity['id']}/attachments",
+        files={"file": ("outsider.pdf", b"pdf", "application/pdf")},
+        headers=bearer(str(data["outsider_token"])),
+    )
+    assert forbidden.status_code == 403
+
+
+def test_attachment_rejects_invalid_type_mime_empty_and_oversized_file(
+    activity_context,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    client, data = activity_context
+    monkeypatch.setattr(settings, "attachment_upload_dir", str(tmp_path / "uploads"))
+    activity = create_activity(
+        client,
+        int(data["club_id"]),
+        str(data["owner_token"]),
+    )
+    url = f"/activities/{activity['id']}/attachments"
+    headers = bearer(str(data["member_token"]))
+
+    invalid_extension = client.post(
+        url,
+        files={"file": ("script.exe", b"binary", "application/octet-stream")},
+        headers=headers,
+    )
+    assert invalid_extension.status_code == 400
+
+    mismatched_mime = client.post(
+        url,
+        files={"file": ("evidence.png", b"data", "application/pdf")},
+        headers=headers,
+    )
+    assert mismatched_mime.status_code == 400
+
+    empty = client.post(
+        url,
+        files={"file": ("empty.pdf", b"", "application/pdf")},
+        headers=headers,
+    )
+    assert empty.status_code == 400
+
+    monkeypatch.setattr(settings, "max_attachment_size_bytes", 4)
+    oversized = client.post(
+        url,
+        files={"file": ("large.pdf", b"12345", "application/pdf")},
+        headers=headers,
+    )
+    assert oversized.status_code == 413

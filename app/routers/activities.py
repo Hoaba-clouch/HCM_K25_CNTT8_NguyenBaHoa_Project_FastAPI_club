@@ -11,6 +11,7 @@ from app.models.activity import ActivityPriority, ActivityStatus, ClubActivity
 from app.models.user import User
 from app.schemas.activity import ActivityCreate, ActivityResponse, ActivityUpdate
 from app.schemas.common import ApiResponse
+from app.services.attachments import remove_attachment_file
 from app.services.activities import (
     get_activity_or_404,
     require_activity_delete_permission,
@@ -149,6 +150,9 @@ def delete_activity(
     activity = get_activity_or_404(db, activity_id)
     require_club_member(db, activity.club, current_user)
     require_activity_delete_permission(db, activity, current_user)
+    attachment_paths = [item.file_path for item in activity.attachments]
     db.delete(activity)
     db.commit()
+    for file_path in attachment_paths:
+        remove_attachment_file(file_path)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

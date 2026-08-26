@@ -4,7 +4,7 @@ from app.main import app
 
 
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
-DOCUMENTED_ERROR_CODES = {"400", "401", "403", "404", "422", "500"}
+DOCUMENTED_ERROR_CODES = {"400", "401", "403", "404", "413", "422", "500"}
 
 
 def test_every_public_operation_has_complete_swagger_metadata() -> None:
