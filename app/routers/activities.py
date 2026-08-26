@@ -34,6 +34,7 @@ def create_activity(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Member tạo hoạt động; assignee phải là thành viên đang hoạt động trong câu lạc bộ."""
     club = get_active_club(db, club_id)
     require_club_member(db, club, current_user)
     validate_assignee(db, club, data.assignee_id)
@@ -67,6 +68,7 @@ def list_activities(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Member xem, tìm kiếm, lọc, phân trang và sắp xếp hoạt động trong đúng câu lạc bộ."""
     club = get_active_club(db, club_id)
     require_club_member(db, club, current_user)
 
@@ -99,6 +101,7 @@ def get_activity(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Chỉ member của câu lạc bộ chứa hoạt động được xem chi tiết."""
     activity = get_activity_or_404(db, activity_id)
     require_club_member(db, activity.club, current_user)
     return success_response(activity, "Lấy chi tiết hoạt động thành công")
@@ -115,6 +118,7 @@ def update_activity(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """OWNER sửa mọi trường; assignee chỉ được sửa status; PATCH không ghi đè trường không gửi."""
     activity = get_activity_or_404(db, activity_id)
     require_club_member(db, activity.club, current_user)
     changes = data.model_dump(exclude_unset=True)
@@ -141,6 +145,7 @@ def delete_activity(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
+    """Chỉ OWNER được xóa hoạt động; thành công trả 204."""
     activity = get_activity_or_404(db, activity_id)
     require_club_member(db, activity.club, current_user)
     require_activity_delete_permission(db, activity, current_user)

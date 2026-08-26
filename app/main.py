@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
+from app.core.openapi import ERROR_RESPONSES, OPENAPI_TAGS
 from app.routers.activities import router as activities_router
 from app.routers.demo import router as demo_router
 from app.routers.auth import router as auth_router
@@ -15,7 +16,12 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version="1.0.0",
         debug=settings.debug,
-        description="API quản lý câu lạc bộ sinh viên.",
+        description=(
+            "API quản lý câu lạc bộ sinh viên: xác thực, thành viên, "
+            "câu lạc bộ và hoạt động."
+        ),
+        openapi_tags=OPENAPI_TAGS,
+        responses=ERROR_RESPONSES,
     )
     register_exception_handlers(app)
     app.include_router(health_router)

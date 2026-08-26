@@ -42,6 +42,7 @@ def build_token_response(user: User) -> TokenResponse:
     summary="Đăng ký tài khoản",
 )
 def register(data: UserCreate, db: Session = Depends(get_db)) -> dict:
+    """Tạo tài khoản mới, kiểm tra email trùng và không trả password hash."""
     if get_user_by_email(db, str(data.email)) is not None:
         raise HTTPException(status_code=400, detail="Email đã được sử dụng")
     try:
@@ -79,6 +80,7 @@ def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ) -> dict:
+    """Xác thực email, mật khẩu và trả access token cùng refresh token."""
     tokens = authenticate_login(request, form_data, db)
     return success_response(tokens, "Đăng nhập thành công")
 
@@ -89,11 +91,13 @@ def oauth2_token(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ) -> TokenResponse:
+    """Endpoint kỹ thuật dành cho nút Authorize của Swagger."""
     return authenticate_login(request, form_data, db)
 
 
 @router.post("/refresh", response_model=ApiResponse[TokenResponse], summary="Cấp lại access token")
 def refresh_token(data: RefreshTokenRequest, db: Session = Depends(get_db)) -> dict:
+    """Kiểm tra refresh token và cấp một cặp token mới cho tài khoản đang hoạt động."""
     payload = decode_refresh_token(data.refresh_token)
     try:
         user_id = int(payload["sub"])

@@ -30,7 +30,7 @@ class ClubUpdate(BaseModel):
     @classmethod
     def normalize_name(cls, value: str | None) -> str | None:
         if value is None:
-            return None
+            raise ValueError("Tên câu lạc bộ không được là null")
         normalized = value.strip()
         if not normalized:
             raise ValueError("Tên câu lạc bộ không được để trống")

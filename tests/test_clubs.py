@@ -164,6 +164,10 @@ def test_club_validation_and_missing_user(club_context) -> None:
     invalid = client.post("/clubs", json={"name": "   "}, headers=bearer(token))
     assert invalid.status_code == 422
     club_id = create_club(client, token)["id"]
+    null_name = client.patch(
+        f"/clubs/{club_id}", json={"name": None}, headers=bearer(token)
+    )
+    assert null_name.status_code == 422
     missing_user = client.post(
         f"/clubs/{club_id}/members",
         json={"user_id": 99999},

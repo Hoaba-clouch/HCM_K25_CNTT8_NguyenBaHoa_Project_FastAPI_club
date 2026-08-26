@@ -38,11 +38,18 @@ class ActivityUpdate(BaseModel):
     @classmethod
     def normalize_title(cls, value: str | None) -> str | None:
         if value is None:
-            return None
+            raise ValueError("Tiêu đề hoạt động không được là null")
         normalized = value.strip()
         if not normalized:
             raise ValueError("Tiêu đề hoạt động không được để trống")
         return normalized
+
+    @field_validator("status", "priority")
+    @classmethod
+    def required_enum_cannot_be_null(cls, value):
+        if value is None:
+            raise ValueError("Trạng thái và độ ưu tiên không được là null")
+        return value
 
 
 class ActivityResponse(ActivityBase):

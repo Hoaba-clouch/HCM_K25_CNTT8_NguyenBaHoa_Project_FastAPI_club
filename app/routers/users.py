@@ -14,6 +14,7 @@ router = APIRouter(prefix="/users", tags=["Users"])
 
 @router.get("/me", response_model=ApiResponse[UserResponse], summary="Xem hồ sơ cá nhân")
 def read_current_user(current_user: User = Depends(get_current_user)) -> dict:
+    """Trả hồ sơ của người dùng được xác định từ access token."""
     return success_response(current_user, "Lấy hồ sơ cá nhân thành công")
 
 
@@ -26,6 +27,7 @@ def list_users(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
 ) -> dict:
+    """Chỉ admin được xem, tìm theo tên hoặc email và lọc theo trạng thái."""
     statement = select(User).order_by(User.created_at.desc(), User.id.desc())
     if search and (normalized_search := search.strip()):
         pattern = f"%{normalized_search}%"

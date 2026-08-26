@@ -265,6 +265,15 @@ def test_workflow_validation_and_only_owner_can_delete(activity_context) -> None
         headers=bearer(str(data["owner_token"])),
     )
     assert invalid_status.status_code == 422
+    for field in ("title", "status", "priority"):
+        null_required_field = client.patch(
+            f"/activities/{activity['id']}",
+            json={field: None},
+            headers=bearer(str(data["owner_token"])),
+        )
+        assert null_required_field.status_code == 422
+        assert null_required_field.json()["status_code"] == 422
+
     blank_title = client.post(
         f"/clubs/{club_id}/activities",
         json={"title": "   ", "priority": "MEDIUM"},

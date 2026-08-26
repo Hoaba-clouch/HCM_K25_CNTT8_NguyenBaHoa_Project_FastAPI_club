@@ -23,12 +23,13 @@ from app.services.clubs import (
 router = APIRouter(prefix="/clubs", tags=["Clubs"])
 
 
-@router.post("", response_model=ApiResponse[ClubResponse], status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ApiResponse[ClubResponse], status_code=status.HTTP_201_CREATED, summary="Tạo câu lạc bộ")
 def create_club(
     data: ClubCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Tạo câu lạc bộ và tự động thêm người tạo với vai trò OWNER."""
     club = Club(name=data.name, description=data.description, owner_id=current_user.id)
     db.add(club)
     db.flush()
@@ -45,12 +46,13 @@ def create_club(
     return success_response(club, "Tạo câu lạc bộ thành công", status.HTTP_201_CREATED)
 
 
-@router.get("", response_model=ApiResponse[list[ClubResponse]])
+@router.get("", response_model=ApiResponse[list[ClubResponse]], summary="Danh sách câu lạc bộ của tôi")
 def list_my_clubs(
     search: str | None = Query(default=None, max_length=150),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Chỉ trả các câu lạc bộ mà người dùng hiện tại là thành viên."""
     statement = (
         select(Club)
         .join(ClubMember, ClubMember.club_id == Club.id)
@@ -63,24 +65,26 @@ def list_my_clubs(
     return success_response(clubs, "Lấy danh sách câu lạc bộ thành công")
 
 
-@router.get("/{club_id}", response_model=ApiResponse[ClubResponse])
+@router.get("/{club_id}", response_model=ApiResponse[ClubResponse], summary="Chi tiết câu lạc bộ")
 def get_club(
     club_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Chỉ thành viên của câu lạc bộ được xem thông tin chi tiết."""
     club = get_active_club(db, club_id)
     require_club_member(db, club, current_user)
     return success_response(club, "Lấy chi tiết câu lạc bộ thành công")
 
 
-@router.patch("/{club_id}", response_model=ApiResponse[ClubResponse])
+@router.patch("/{club_id}", response_model=ApiResponse[ClubResponse], summary="Cập nhật một phần câu lạc bộ")
 def update_club(
     club_id: int,
     data: ClubUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Chỉ OWNER được cập nhật những trường được gửi trong PATCH."""
     club = get_active_club(db, club_id)
     require_club_owner(club, current_user)
     for field, value in data.model_dump(exclude_unset=True).items():
@@ -91,13 +95,14 @@ def update_club(
     return success_response(club, "Cập nhật câu lạc bộ thành công")
 
 
-@router.put("/{club_id}", response_model=ApiResponse[ClubResponse])
+@router.put("/{club_id}", response_model=ApiResponse[ClubResponse], summary="Thay thế thông tin câu lạc bộ")
 def replace_club(
     club_id: int,
     data: ClubCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Chỉ OWNER được thay thế toàn bộ tên và mô tả câu lạc bộ."""
     club = get_active_club(db, club_id)
     require_club_owner(club, current_user)
     club.name = data.name
@@ -108,12 +113,13 @@ def replace_club(
     return success_response(club, "Thay thế thông tin câu lạc bộ thành công")
 
 
-@router.delete("/{club_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{club_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Xóa câu lạc bộ")
 def delete_club(
     club_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
+    """Chỉ OWNER được xóa mềm câu lạc bộ; thành công trả 204."""
     club = get_active_club(db, club_id)
     require_club_owner(club, current_user)
     club.is_deleted = True
@@ -127,6 +133,7 @@ def delete_club(
     "/{club_id}/members",
     response_model=ApiResponse[ClubMemberResponse],
     status_code=status.HTTP_201_CREATED,
+    summary="Thêm thành viên câu lạc bộ",
 )
 def add_club_member(
     club_id: int,
@@ -134,6 +141,7 @@ def add_club_member(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Chỉ OWNER được thêm một tài khoản đang hoạt động và chưa thuộc câu lạc bộ."""
     club = get_active_club(db, club_id)
     require_club_owner(club, current_user)
     target_user = db.get(User, data.user_id)
@@ -170,12 +178,13 @@ def add_club_member(
     )
 
 
-@router.get("/{club_id}/members", response_model=ApiResponse[list[ClubMemberResponse]])
+@router.get("/{club_id}/members", response_model=ApiResponse[list[ClubMemberResponse]], summary="Danh sách thành viên")
 def list_club_members(
     club_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict:
+    """Chỉ thành viên câu lạc bộ được xem danh sách và vai trò thành viên."""
     club = get_active_club(db, club_id)
     require_club_member(db, club, current_user)
     statement = select(ClubMember).where(ClubMember.club_id == club.id).order_by(ClubMember.joined_at)
@@ -183,13 +192,14 @@ def list_club_members(
     return success_response(members, "Lấy danh sách thành viên thành công")
 
 
-@router.delete("/{club_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{club_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Xóa thành viên")
 def remove_club_member(
     club_id: int,
     user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
+    """Chỉ OWNER được xóa member; không cho xóa OWNER."""
     club = get_active_club(db, club_id)
     require_club_owner(club, current_user)
     membership = get_membership(db, club.id, user_id)
